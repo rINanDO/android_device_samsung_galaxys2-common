@@ -29,4 +29,10 @@
 
     <!-- Enable WPA2 to WPA3 auto-upgrade -->
     <bool translatable="false" name="config_wifiSaeUpgradeEnabled">false</bool>
+
+    <!-- The BCM4330 firmware has no Neighbor Discovery offload, so every
+         neighbor solicitation wakes the device. Some routers send one for
+         each IPv6 address every few seconds, which kept the device from
+         sleeping. Use IPv4 only on Wi-Fi. -->
+    <bool translatable="false" name="config_wifiDisableIpv6">true</bool>
 </resources>
