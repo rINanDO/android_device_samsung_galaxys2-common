@@ -19,8 +19,7 @@ LOCAL_OVERRIDES_PACKAGES := \
     PrintSpooler \
     SecureElement \
     Seedvault \
-    StatementService \
-    Updater
+    StatementService
 LOCAL_UNINSTALLABLE_MODULE := true
 LOCAL_CERTIFICATE := PRESIGNED
 LOCAL_SRC_FILES := /dev/null
