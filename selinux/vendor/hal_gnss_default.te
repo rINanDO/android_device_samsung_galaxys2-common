@@ -11,6 +11,9 @@ allow hal_gnss_default dnsproxyd_socket:sock_file write;
 allow hal_gnss_default port:tcp_socket name_connect;
 allow hal_gnss_default self:capability net_raw;
 allow hal_gnss_default self:tcp_socket { connect create getopt setopt read write shutdown };
+# DNS for the SUPL and SGEE servers: libnetd_client only asks netd after
+# a test UDP socket succeeds, else bionic's local resolver runs (also UDP)
+net_domain(hal_gnss_default)
 allow hal_gnss_default system_data_root_file:dir { add_name write };
 allow hal_gnss_default system_data_root_file:file { create getattr open read write };
 # Wakelocks while a fix is running (libpower -> ISystemSuspend)
