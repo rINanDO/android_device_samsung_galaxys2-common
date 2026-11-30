@@ -461,4 +461,9 @@
          to zram before they are killed. ActivityManager would pick its 1 GB
          table (72 to 180 MB); this scales all six levels down to 48 to 120 MB. -->
     <integer name="config_lowMemoryKillerMinFreeKbytesAbsolute">122880</integer>
+
+    <!-- Don't zoom the wallpaper while the shade opens or an app launches.
+         A scaled wallpaper can't go on a hardware window, so SurfaceFlinger
+         composes it with the GPU on every frame of the animation. -->
+    <item name="config_wallpaperMaxScale" format="float" type="dimen">1</item>
 </resources>
