@@ -28,7 +28,10 @@ installer="$out/i9100-magisk-installer.zip"
 uninstaller="$out/i9100-magisk-uninstaller.zip"
 rm -f "$installer" "$uninstaller"
 
-(cd "$work/zip" && zip -q -r "$installer" META-INF)
+# Fixed timestamps and no extra attributes: the same script gives the same zip,
+# so a release only gets a new upload when the installer changed.
+find "$work/zip" -exec touch -h -d '2008-01-01 00:00:00 UTC' {} +
+(cd "$work/zip" && TZ=UTC zip -q -X -r "$installer" META-INF)
 cp "$installer" "$uninstaller"
 
 echo "$installer"
