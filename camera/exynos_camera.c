@@ -36,6 +36,7 @@
 #include <jpeg_api.h>
 
 #define LOG_TAG "exynos_camera"
+#include <cutils/properties.h>
 #include <utils/Log.h>
 #include <utils/Timers.h>
 
@@ -663,6 +664,73 @@ int exynos_camera_params_handle_effect(struct exynos_camera *exynos_camera, int 
 	return rc;
 }
 
+/*
+ * Digital zoom in FIMC for the 1080p movie mode: the M5MO ignores its zoom
+ * while it outputs 1080p, so crop the middle of the frame in FIMC instead
+ * and let the scaler blow it up to the output size. FIMC has to write the
+ * upscaled lines in real time: at 1080p 2.13x held 30 fps, 2.61x overflowed
+ * on every frame and 4x hung the phone. The kernel refuses more than 2.4x.
+ * persist.vendor.camera.fimc_zoom_max (ratio x100) can move the default.
+ */
+#define EXYNOS_CAMERA_FIMC_ZOOM_MAX	213
+#define EXYNOS_CAMERA_FIMC_ZOOM_LIMIT	240
+
+static int exynos_camera_zoom_ratio(struct exynos_camera *exynos_camera, int zoom)
+{
+	char *ratios;
+	int ratio = 100;
+	int i;
+
+	ratios = exynos_param_string_get(exynos_camera, "zoom-ratios");
+	if (ratios == NULL || zoom <= 0)
+		return 100;
+
+	for (i = 0; i <= zoom && ratios != NULL && *ratios != '\0'; i++) {
+		ratio = atoi(ratios);
+		ratios = strchr(ratios, ',');
+		if (ratios != NULL)
+			ratios++;
+	}
+
+	return ratio < 100 ? 100 : ratio;
+}
+
+void exynos_camera_fimc_zoom(struct exynos_camera *exynos_camera, int exynos_v4l2_id)
+{
+	struct v4l2_crop crop;
+	int ratio, max_ratio;
+	int rc;
+
+	memset(&crop, 0, sizeof(crop));
+	crop.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+
+	if (exynos_camera->preview_movie_1080p) {
+		ratio = exynos_camera_zoom_ratio(exynos_camera, exynos_camera->zoom);
+		max_ratio = property_get_int32("persist.vendor.camera.fimc_zoom_max",
+			EXYNOS_CAMERA_FIMC_ZOOM_MAX);
+		if (max_ratio < 100)
+			max_ratio = 100;
+		if (max_ratio > EXYNOS_CAMERA_FIMC_ZOOM_LIMIT)
+			max_ratio = EXYNOS_CAMERA_FIMC_ZOOM_LIMIT;
+		if (ratio > max_ratio)
+			ratio = max_ratio;
+
+		if (ratio > 100) {
+			// 16:9 with an even height: widths in steps of 32
+			crop.c.width = (1920 * 100 / ratio) & ~31;
+			crop.c.height = crop.c.width * 9 / 16;
+			crop.c.left = ((1920 - crop.c.width) / 2) & ~1;
+			crop.c.top = ((1080 - crop.c.height) / 2) & ~1;
+		}
+	}
+
+	ALOGD("%s: FIMC%d crop %dx%d+%d+%d", __func__, exynos_v4l2_id,
+		crop.c.width, crop.c.height, crop.c.left, crop.c.top);
+	rc = exynos_v4l2_ioctl(exynos_camera, exynos_v4l2_id, VIDIOC_S_CROP, &crop);
+	if (rc < 0)
+		ALOGE("%s: FIMC%d crop failed!", __func__, exynos_v4l2_id);
+}
+
 int exynos_camera_params_handle_zoom(struct exynos_camera *exynos_camera, int force)
 {
 	int rc = 0;
@@ -690,6 +758,13 @@ int exynos_camera_params_handle_zoom(struct exynos_camera *exynos_camera, int fo
 			return rc;
 		}
 		exynos_camera->zoom = zoom;
+
+		if (exynos_camera->preview_movie_1080p) {
+			if (exynos_camera->preview_enabled)
+				exynos_camera_fimc_zoom(exynos_camera, 0);
+			if (exynos_camera->recording_enabled)
+				exynos_camera_fimc_zoom(exynos_camera, 2);
+		}
 	}
 	return rc;
 }
@@ -2386,6 +2461,10 @@ int exynos_camera_preview_start(struct exynos_camera *exynos_camera)
 		goto error;
 	}
 
+	// s_fmt drops the FIMC crop; zoom in FIMC when the M5MO outputs 1080p
+	if (exynos_camera->preview_movie_1080p)
+		exynos_camera_fimc_zoom(exynos_camera, 0);
+
 	rc = exynos_v4l2_s_ctrl(exynos_camera, 0, V4L2_CID_CACHEABLE, 1);
 	if (rc < 0) {
 		ALOGE("%s: s ctrl failed!", __func__);
@@ -2764,6 +2843,9 @@ int exynos_camera_recording_start(struct exynos_camera *exynos_camera)
 		ALOGE("%s: s fmt failed!", __func__);
 		goto error;
 	}
+
+	if (exynos_camera->preview_movie_1080p)
+		exynos_camera_fimc_zoom(exynos_camera, 2);
 
 	for (i = EXYNOS_CAMERA_MAX_BUFFERS_COUNT; i >= EXYNOS_CAMERA_MIN_BUFFERS_COUNT; i--) {
 		rc = exynos_v4l2_reqbufs_cap(exynos_camera, 2, i);
