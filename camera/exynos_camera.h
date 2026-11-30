@@ -270,6 +270,10 @@ struct exynos_camera {
 	int recording_width;
 	int recording_height;
 	int recording_format;
+	// The preview runs with the 1080p movie sensor output
+	int preview_movie_1080p;
+	// Start the next preview with the preview-sized sensor output
+	int preview_skip_movie_1080p;
 	int focus_mode;
 	int focus_x;
 	int focus_y;

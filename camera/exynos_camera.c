@@ -2361,15 +2361,25 @@ int exynos_camera_preview_start(struct exynos_camera *exynos_camera)
 	 * Apps such as Open Camera only set 1080p right before recording and
 	 * restart the preview, so 720p keeps the faster, wider 720p mode.
 	 */
+	exynos_camera->preview_movie_1080p = 0;
 	if (exynos_camera->camera_sensor_mode == SENSOR_MOVIE &&
 		exynos_camera->camera_picture_format == V4L2_PIX_FMT_JPEG &&
 		exynos_camera->recording_width == 1920 &&
-		exynos_camera->recording_height == 1080) {
+		exynos_camera->recording_height == 1080 &&
+		!exynos_camera->preview_skip_movie_1080p) {
 		rc = exynos_v4l2_s_ctrl(exynos_camera, 0, V4L2_CID_CAMERA_SENSOR_OUTPUT_SIZE,
 			(1920 << 16) | 1080);
 		if (rc < 0)
 			ALOGE("%s: Unable to set the movie sensor output size", __func__);
+		else
+			exynos_camera->preview_movie_1080p = 1;
+	} else if (exynos_camera->preview_skip_movie_1080p) {
+		// Drop the size recording start left pending: 0x0 means none
+		rc = exynos_v4l2_s_ctrl(exynos_camera, 0, V4L2_CID_CAMERA_SENSOR_OUTPUT_SIZE, 0);
+		if (rc < 0)
+			ALOGE("%s: Unable to reset the sensor output size", __func__);
 	}
+	exynos_camera->preview_skip_movie_1080p = 0;
 
 	rc = exynos_v4l2_s_fmt_pix_cap(exynos_camera, 0, width, height, format, V4L2_PIX_FMT_MODE_PREVIEW);
 	if (rc < 0) {
@@ -3210,6 +3220,30 @@ void exynos_camera_stop_recording(struct camera_device *dev)
 
 	//This triggers the exynos_camera_recording_stop-method in the exynos_preview-method (running in separate thread)
 	exynos_camera->recording_msg_stop = 1;
+
+	/*
+	 * The M5MO ignores zoom while it outputs 1080p, and apps such as Open
+	 * Camera don't restart the preview after recording, so zoom stayed
+	 * dead until the camera was reopened. Restart the preview with the
+	 * preview-sized sensor output; preview_stop also stops the recording.
+	 * The next app-driven preview start in movie mode goes back to 1080p.
+	 */
+	if (exynos_camera->preview_enabled && exynos_camera->preview_movie_1080p &&
+		exynos_camera->preview_window != NULL) {
+		// preview_stop forgets the window: hand it back, as CameraService does
+		struct preview_stream_ops *window = exynos_camera->preview_window;
+
+		ALOGD("%s: Restarting preview with the preview-sized sensor output", __func__);
+		exynos_camera_preview_stop(exynos_camera);
+		if (exynos_camera_set_preview_window(dev, window) < 0) {
+			ALOGE("%s: Unable to set the preview window again", __func__);
+			return;
+		}
+		exynos_camera->preview_skip_movie_1080p = 1;
+		if (exynos_camera_preview_start(exynos_camera) < 0)
+			ALOGE("%s: Unable to restart preview", __func__);
+		exynos_camera->preview_skip_movie_1080p = 0;
+	}
 }
 
 int exynos_camera_recording_enabled(struct camera_device *dev)
