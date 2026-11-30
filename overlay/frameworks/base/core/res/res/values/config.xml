@@ -171,7 +171,7 @@
          with the modem or some other restricted hardware, add "/dev/bus/usb/001/"
          to this list.  If this is empty, no parts of the host USB bus will be excluded.
     -->
-    <string-array name="config_usbHostBlacklist">
+    <string-array name="config_usbHostDenylist" translatable="false">
         <!--  /dev/bus/usb/001 is used for the modem -->
         <item>/dev/bus/usb/001</item>
     </string-array>
