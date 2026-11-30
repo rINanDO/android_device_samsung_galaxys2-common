@@ -40,4 +40,9 @@
          each IPv6 address every few seconds, which kept the device from
          sleeping. Use IPv4 only on Wi-Fi. -->
     <bool translatable="false" name="config_wifiDisableIpv6">true</bool>
+
+    <!-- The default turns Wi-Fi verbose logging on for every userdebug
+         build, which logs several lines a second from the framework and
+         wpa_supplicant. Leave it to the developer option. -->
+    <integer translatable="false" name="config_wifiVerboseLoggingAlwaysOnLevel">0</integer>
 </resources>
