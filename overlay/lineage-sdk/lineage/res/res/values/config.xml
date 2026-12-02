@@ -49,5 +49,10 @@
 
     <!-- Don't activate Auto Outdoor mode by default -->
     <bool name="config_defaultAutoOutdoorMode">false</bool>
+
+    <!-- Don't turn on adaptive backlight (the panel's ACL) by default: it
+         limits the panel current from 70 cd/m2 up, which visibly dims
+         bright and white screens -->
+    <bool name="config_defaultCABC">false</bool>
 </resources>
 
