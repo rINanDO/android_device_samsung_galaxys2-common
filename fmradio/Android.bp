@@ -1,0 +1,10 @@
+//
+// SPDX-FileCopyrightText: 2026 The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// Built into FMRadio's libfmjni when the libfmjni vendor is si4709
+filegroup {
+    name: "libfmjni-si4709-srcs",
+    srcs: ["libfm_jni_si4709.cpp"],
+}

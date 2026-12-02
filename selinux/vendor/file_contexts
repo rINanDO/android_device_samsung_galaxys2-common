@@ -47,6 +47,9 @@
 # Vibrator
 /sys/devices/virtual/timed_output/vibrator/enable(/.*)?		u:object_r:sysfs_vibrator:s0
 
+# FM radio
+/dev/fmradio                                                     u:object_r:fmradio_device:s0
+
 # WiFi
 /dev/rfkill                                                      u:object_r:rfkill_device:s0
 /efs/wifi/.mac.info                                              u:object_r:wifi_data_file:s0

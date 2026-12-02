@@ -440,6 +440,8 @@ void tinyalsa_mixer_config_start(void *data, const XML_Char *elem,
 						config_data->device_props.type = AUDIO_DEVICE_IN_VOICE_CALL;
 					} else if(strcmp(attr[i], "back-mic") == 0) {
 						config_data->device_props.type = AUDIO_DEVICE_IN_BACK_MIC;
+					} else if(strcmp(attr[i], "fm-tuner") == 0) {
+						config_data->device_props.type = AUDIO_DEVICE_IN_FM_TUNER;
 					} else {
 						ALOGE("Unknown device attr: %s", attr[i]);
 					}

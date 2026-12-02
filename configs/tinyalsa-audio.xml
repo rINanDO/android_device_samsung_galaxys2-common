@@ -115,6 +115,19 @@
 				<ctrl name="Mic 2 Gain Volume" value="0" />
 			</path>
 		</device>
+		<!-- The Si4709 tuner on LINE1. "Line Bypass" is the LINE1 input
+		     amplifier, which also feeds the ADC. 21 = 0 dB, AD 19 = 0 dB -->
+		<device type="fm-tuner">
+			<path type="enable">
+				<ctrl name="Line Bypass Playback Switch" value="on" />
+				<ctrl name="Line Bypass Playback Volume" value="21" />
+				<ctrl name="AD Analog Volume" value="19" />
+			</path>
+			<path type="disable">
+				<ctrl name="Line Bypass Playback Switch" value="off" />
+				<ctrl name="AD Analog Volume" value="19" />
+			</path>
+		</device>
 	</input>
 
 	<modem card="0" device="0">

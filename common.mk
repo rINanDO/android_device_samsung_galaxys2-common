@@ -181,6 +181,10 @@ PRODUCT_PACKAGES += \
     audio.usb.default \
     libaudiohw_legacy
 
+# FM radio
+PRODUCT_PACKAGES += \
+    FMRadio
+
 # HAL
 PRODUCT_PACKAGES += \
     vendor.lineage.livedisplay-service.samsung-exynos \

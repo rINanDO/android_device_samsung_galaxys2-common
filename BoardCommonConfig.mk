@@ -154,6 +154,9 @@ BOARD_USE_TINYALSA_AUDIO := true
 BOARD_USE_YAMAHA_MC1N2_AUDIO := true
 USE_XML_AUDIO_POLICY_CONF := 1
 
+# FM radio: Si4709 behind Samsung's /dev/fmradio
+$(call soong_config_set,libfmjni,vendor,si4709)
+
 # RIL
 BOARD_PROVIDES_LIBRIL := true
 BOARD_MODEM_TYPE := xmm6260
