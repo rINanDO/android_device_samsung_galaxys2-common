@@ -1,0 +1,19 @@
+//
+// NewPipe (org.schabi.newpipe) 0.29.3 (versionCode 1017), official release
+// https://github.com/TeamNewPipe/NewPipe/releases/download/v0.29.3/NewPipe_v0.29.3.apk
+// sha256 0ab2b9b5103bd3173cb4540f9a2fe660d93a44ac17254e7d13b26d1d8f012192
+// License: GPL-3.0-or-later, source at https://github.com/TeamNewPipe/NewPipe
+//
+
+android_app_import {
+    name: "NewPipe",
+    apk: "NewPipe.apk",
+    // Keep the NewPipe team's signature so its own updater installs over it
+    presigned: true,
+    // targetSdk 35: v2/v3-signed, must not be touched by the build
+    preprocessed: true,
+    product_specific: true,
+    dex_preopt: {
+        enabled: false,
+    },
+}

@@ -1,0 +1,19 @@
+//
+// Aurora Store (com.aurora.store) 4.8.5 (versionCode 77), official release
+// https://auroraoss.com/downloads/AuroraStore/Release/AuroraStore-4.8.5.apk
+// sha256 8de3fee45516ceff15564606adc63e1032c9460c49521aa0c2fee9065d0424a1
+// License: GPL-3.0-or-later, source at https://gitlab.com/AuroraOSS/AuroraStore
+//
+
+android_app_import {
+    name: "AuroraStore",
+    apk: "AuroraStore.apk",
+    // Keep the Aurora OSS signature so its self-update installs over it
+    presigned: true,
+    // targetSdk 37: v2-signed, must not be touched by the build
+    preprocessed: true,
+    product_specific: true,
+    dex_preopt: {
+        enabled: false,
+    },
+}

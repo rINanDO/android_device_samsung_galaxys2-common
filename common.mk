@@ -227,6 +227,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     OpenCamera
 
+# Apps: YouTube client and Play Store client
+PRODUCT_PACKAGES += \
+    AuroraStore \
+    NewPipe
+
 # Lighter Go launcher (keeps recents), overrides Launcher3QuickStep
 PRODUCT_PACKAGES += \
     Launcher3QuickStepGo
