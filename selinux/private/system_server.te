@@ -1,0 +1,2 @@
+# Without BPF the counter set (foreground/background) of a UID's traffic is set in xt_qtaguid.
+allow system_server proc_qtaguid_ctrl:file { w_file_perms getattr };

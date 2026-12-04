@@ -364,6 +364,11 @@ on boot
     mount debugfs /sys/kernel/debug /sys/kernel/debug
     setprop wifi.interface wlan0
 
+    # Traffic stats come from xt_qtaguid without BPF: system_server (net_bw_stats) reads
+    # every UID's counters and (net_bw_acct) moves UIDs between the counter sets
+    chown root net_bw_stats /proc/net/xt_qtaguid/stats
+    chown root net_bw_acct /proc/net/xt_qtaguid/ctrl
+
     setprop sys.usb.ffs.aio_compat 1
 
 # Wifi firmware reload path
