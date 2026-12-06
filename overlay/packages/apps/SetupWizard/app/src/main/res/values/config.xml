@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Start with 3-button navigation: the hardware Home, Back and Menu keys make the
+         navigation bar unneeded, and gesture navigation takes upward scrolls that start
+         near the bottom edge of the small screen for the recent apps screen. -->
+    <bool name="config_defaultGesturalNavigation">false</bool>
+</resources>
