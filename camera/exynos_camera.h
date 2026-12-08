@@ -226,6 +226,9 @@ struct exynos_camera {
 
 	// Recording
 	pthread_mutex_t recording_mutex;
+	pthread_t recording_thread;
+	int recording_thread_running;
+	unsigned int recording_inflight;
 
 	int recording_enabled;
 	int recording_msg_start;

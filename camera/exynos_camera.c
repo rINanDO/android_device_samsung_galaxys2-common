@@ -314,6 +314,9 @@ void exynos_camera_deinit(struct exynos_camera *exynos_camera)
 	if (exynos_camera == NULL || exynos_camera->config == NULL)
 		return;
 
+	if (exynos_camera->recording_enabled)
+		exynos_camera_recording_stop(exynos_camera);
+
 	exynos_v4l2_close(exynos_camera, 0);
 	exynos_v4l2_close(exynos_camera, 2);
 }
@@ -2117,12 +2120,6 @@ int exynos_camera_preview(struct exynos_camera *exynos_camera)
 	void *preview_data;
 	void *window_data = NULL;
 
-	unsigned int recording_y_addr;
-	unsigned int recording_cbcr_addr;
-	nsecs_t timestamp;
-	struct exynos_camera_addrs *addrs;
-	struct timespec ts;
-
 	int index;
 	int rc;
 	int i;
@@ -2139,8 +2136,6 @@ int exynos_camera_preview(struct exynos_camera *exynos_camera)
 		ALOGE("%s: exynos_camera->preview_window == NULL", __func__);
 		goto error;
 	}
-
-	timestamp = systemTime(1);
 
 	// V4L2
 	pthread_mutex_lock(&exynos_camera->preview_mutex);
@@ -2215,75 +2210,8 @@ int exynos_camera_preview(struct exynos_camera *exynos_camera)
 			exynos_camera->preview_memory, index, NULL, exynos_camera->callbacks.user);
 	}
 
-	// Recording
-
-	if (exynos_camera->recording_enabled && exynos_camera->recording_memory != NULL) {
-		// V4L2
-
-		/*
-		 * Don't hold recording_mutex while waiting: when every buffer is
-		 * out, the frame that ends the wait comes from a release, and
-		 * releasing takes the mutex.
-		 */
-		rc = exynos_v4l2_poll(exynos_camera, 2);
-		if (rc < 0) {
-			ALOGE("%s: poll failed!", __func__);
-			ALOGE("%s: Exiting with error", __func__);
-			return -1;
-		} else if (rc == 0) {
-			ALOGE("%s: poll timeout!", __func__);
-			ALOGE("%s: Exiting with error", __func__);
-			return -1;
-		}
-
-		pthread_mutex_lock(&exynos_camera->recording_mutex);
-
-		index = exynos_v4l2_dqbuf_cap(exynos_camera, 2);
-		if (index < 0) {
-			ALOGE("%s: dqbuf failed!", __func__);
-			goto error_recording;
-		}
-
-		recording_y_addr = exynos_v4l2_s_ctrl(exynos_camera, 2, V4L2_CID_PADDR_Y, index);
-		if (recording_y_addr == 0xffffffff) {
-			ALOGE("%s: s ctrl failed!", __func__);
-			goto error_recording;
-		}
-
-		recording_cbcr_addr = exynos_v4l2_s_ctrl(exynos_camera, 2, V4L2_CID_PADDR_CBCR, index);
-		if (recording_cbcr_addr == 0xffffffff) {
-			ALOGE("%s: s ctrl failed!", __func__);
-			goto error_recording;
-		}
-
-		addrs = (struct exynos_camera_addrs *) exynos_camera->recording_memory->data;
-
-		addrs[index].type = 0; // kMetadataBufferTypeCameraSource
-		addrs[index].y = recording_y_addr;
-		addrs[index].cbcr = recording_cbcr_addr;
-		addrs[index].index = index;
-		addrs[index].reserved = 0;
-
-		pthread_mutex_unlock(&exynos_camera->recording_mutex);
-
-		if (EXYNOS_CAMERA_MSG_ENABLED(CAMERA_MSG_VIDEO_FRAME) && EXYNOS_CAMERA_CALLBACK_DEFINED(data_timestamp)) {
-			exynos_camera->callbacks.data_timestamp(timestamp, CAMERA_MSG_VIDEO_FRAME,
-				exynos_camera->recording_memory, index, exynos_camera->callbacks.user);
-		} else {
-			rc = exynos_v4l2_qbuf_cap(exynos_camera, 2, index);
-			if (rc < 0) {
-				ALOGE("%s: qbuf failed!", __func__);
-				goto error;
-			}
-		}
-	}
-
 	return 0;
 
-error_recording:
-	pthread_mutex_unlock(&exynos_camera->recording_mutex);
-	ALOGE("%s: Exiting with error", __func__);
-	return -1;
 error:
 	pthread_mutex_unlock(&exynos_camera->preview_mutex);
 	ALOGE("%s: Exiting with error", __func__);
@@ -2586,6 +2514,14 @@ void exynos_camera_preview_stop(struct exynos_camera *exynos_camera)
 	exynos_camera->preview_failed = 0;
 	exynos_camera->preview_sensor_mode_changed = 0;
 
+	/*
+	 * The preview thread handles a recording stop request, but it may
+	 * have ended first. Don't leave the recording thread running.
+	 */
+	exynos_camera->recording_msg_stop = 0;
+	if (exynos_camera->recording_enabled)
+		exynos_camera_recording_stop(exynos_camera);
+
 	rc = exynos_v4l2_streamoff_cap(exynos_camera, 0);
 	if (rc < 0) {
 		ALOGE("%s: streamoff failed!", __func__);
@@ -2626,6 +2562,12 @@ void exynos_camera_recording_frame_release(struct exynos_camera *exynos_camera, 
 
 	pthread_mutex_lock(&exynos_camera->recording_mutex);
 
+	if (!(exynos_camera->recording_inflight & (1U << addrs->index))) {
+		ALOGE("%s: recording buffer %u wasn't out", __func__, addrs->index);
+		goto error;
+	}
+	exynos_camera->recording_inflight &= ~(1U << addrs->index);
+
 	rc = exynos_v4l2_qbuf_cap(exynos_camera, 2, addrs->index);
 	if (rc < 0) {
 		ALOGE("%s: qbuf failed!", __func__);
@@ -2634,6 +2576,113 @@ void exynos_camera_recording_frame_release(struct exynos_camera *exynos_camera, 
 
 error:
 	pthread_mutex_unlock(&exynos_camera->recording_mutex);
+}
+
+/*
+ * Recording frames come from FIMC2 in their own thread. Taking them in the
+ * preview loop tied the video frame rate to the preview: whenever the
+ * preview window was slow to hand out a buffer (GPU composition), the video
+ * dropped to the preview rate, and every frame got the time the preview
+ * loop started instead of the time it was captured.
+ */
+static int exynos_camera_recording_frame(struct exynos_camera *exynos_camera)
+{
+	struct exynos_camera_addrs *addrs;
+	unsigned int recording_y_addr;
+	unsigned int recording_cbcr_addr;
+	nsecs_t timestamp;
+	int index;
+	int rc;
+
+	/*
+	 * Don't hold recording_mutex while waiting: when every buffer is
+	 * out, the frame that ends the wait comes from a release, and
+	 * releasing takes the mutex.
+	 */
+	rc = exynos_v4l2_poll(exynos_camera, 2);
+	if (rc < 0) {
+		ALOGE("%s: poll failed!", __func__);
+		return -1;
+	} else if (rc == 0) {
+		// The encoder may still hold every buffer: keep waiting
+		ALOGE("%s: poll timeout!", __func__);
+		return 0;
+	}
+
+	pthread_mutex_lock(&exynos_camera->recording_mutex);
+
+	index = exynos_v4l2_dqbuf_cap(exynos_camera, 2);
+	timestamp = systemTime(SYSTEM_TIME_MONOTONIC);
+	if (index < 0 || index >= exynos_camera->recording_buffers_count) {
+		ALOGE("%s: dqbuf failed!", __func__);
+		goto error;
+	}
+
+	recording_y_addr = exynos_v4l2_s_ctrl(exynos_camera, 2, V4L2_CID_PADDR_Y, index);
+	if (recording_y_addr == 0xffffffff) {
+		ALOGE("%s: s ctrl failed!", __func__);
+		goto error;
+	}
+
+	recording_cbcr_addr = exynos_v4l2_s_ctrl(exynos_camera, 2, V4L2_CID_PADDR_CBCR, index);
+	if (recording_cbcr_addr == 0xffffffff) {
+		ALOGE("%s: s ctrl failed!", __func__);
+		goto error;
+	}
+
+	/*
+	 * Each buffer has its own metadata slot. The camera service hands a
+	 * frame back in the slot it went out in, and the slot carries the
+	 * buffer index.
+	 */
+	addrs = (struct exynos_camera_addrs *) exynos_camera->recording_memory->data;
+
+	addrs[index].type = 0; // kMetadataBufferTypeCameraSource
+	addrs[index].y = recording_y_addr;
+	addrs[index].cbcr = recording_cbcr_addr;
+	addrs[index].index = index;
+	addrs[index].reserved = 0;
+	exynos_camera->recording_inflight |= 1U << index;
+
+	pthread_mutex_unlock(&exynos_camera->recording_mutex);
+
+	if (EXYNOS_CAMERA_MSG_ENABLED(CAMERA_MSG_VIDEO_FRAME) && EXYNOS_CAMERA_CALLBACK_DEFINED(data_timestamp)) {
+		exynos_camera->callbacks.data_timestamp(timestamp, CAMERA_MSG_VIDEO_FRAME,
+			exynos_camera->recording_memory, index, exynos_camera->callbacks.user);
+	} else {
+		pthread_mutex_lock(&exynos_camera->recording_mutex);
+		exynos_camera->recording_inflight &= ~(1U << index);
+		rc = exynos_v4l2_qbuf_cap(exynos_camera, 2, index);
+		pthread_mutex_unlock(&exynos_camera->recording_mutex);
+		if (rc < 0) {
+			ALOGE("%s: qbuf failed!", __func__);
+			return -1;
+		}
+	}
+
+	return 0;
+
+error:
+	pthread_mutex_unlock(&exynos_camera->recording_mutex);
+	return -1;
+}
+
+static void *exynos_camera_recording_thread(void *data)
+{
+	struct exynos_camera *exynos_camera = (struct exynos_camera *) data;
+
+	ALOGD("%s: Starting thread", __func__);
+
+	while (exynos_camera->recording_thread_running) {
+		if (exynos_camera_recording_frame(exynos_camera) < 0) {
+			ALOGE("%s: recording failed!", __func__);
+			break;
+		}
+	}
+
+	ALOGD("%s: Exiting thread", __func__);
+
+	return NULL;
 }
 
 int exynos_camera_recording_start(struct exynos_camera *exynos_camera)
@@ -2714,6 +2763,7 @@ int exynos_camera_recording_start(struct exynos_camera *exynos_camera)
 		goto error;
 	}
 
+	exynos_camera->recording_inflight = 0;
 	for (i = 0; i < exynos_camera->recording_buffers_count; i++) {
 		rc = exynos_v4l2_qbuf_cap(exynos_camera, 2, i);
 		if (rc < 0) {
@@ -2763,6 +2813,16 @@ int exynos_camera_recording_start(struct exynos_camera *exynos_camera)
 	}
 	pthread_mutex_init(&exynos_camera->recording_mutex, NULL);
 
+	exynos_camera->recording_thread_running = 1;
+	rc = pthread_create(&exynos_camera->recording_thread, NULL,
+		exynos_camera_recording_thread, (void *) exynos_camera);
+	if (rc != 0) {
+		ALOGE("%s: Unable to create recording thread", __func__);
+		exynos_camera->recording_thread_running = 0;
+		pthread_mutex_destroy(&exynos_camera->recording_mutex);
+		goto error;
+	}
+
 	exynos_camera->recording_enabled = 1;
 
 	return 0;
@@ -2782,8 +2842,11 @@ void exynos_camera_recording_stop(struct exynos_camera *exynos_camera)
 		return;
 	}
 
-	//Disables the capture routine in exynos_camera_preview running in seperate thread.
 	exynos_camera->recording_enabled = 0;
+
+	// The thread wakes up within a poll timeout
+	exynos_camera->recording_thread_running = 0;
+	pthread_join(exynos_camera->recording_thread, NULL);
 
 	//Stop recording the stream.
 	rc = exynos_v4l2_streamoff_cap(exynos_camera, 2);
