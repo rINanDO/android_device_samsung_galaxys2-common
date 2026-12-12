@@ -357,6 +357,13 @@ on early-init
     mount tmpfs tmpfs /metadata nosuid nodev noexec mode=0755
     restorecon /metadata
 
+# Wifi hotspot: the station firmware can't run an access point. Without a
+# vendor Wi-Fi HAL nothing switches the firmware, so load the AP firmware
+# when hostapd starts. bcmdhd reads firmware_path on the next interface up
+# and clears it, so the station firmware comes back after the hotspot.
+on property:init.svc.hostapd=running
+    write /sys/module/dhd/parameters/firmware_path /system/vendor/etc/wifi/bcmdhd_apsta.bin
+
 on property:sys.boot_completed=1
     write /proc/sys/kernel/magisk_workaround 0
 
