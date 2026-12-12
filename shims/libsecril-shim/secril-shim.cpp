@@ -36,6 +36,17 @@ static bool inIMEISVRequest = false;
 static int requestForIMEI = 0;
 static int requestForIMEISV = 0;
 
+/*
+ * RIL_REQUEST_DEVICE_IDENTITY that arrived before the IMEI was known. The
+ * shim sends GET_IMEI and then GET_IMEISV on its token and answers it once
+ * both are in. The Samsung RIL takes the request number from the token, so
+ * the token points at a copy of its command info with that number while it
+ * is lent out; libril only gets its own command info back to complete it.
+ */
+static RIL_Token identityToken = NULL;
+static CommandInfo *identityOrigCI = NULL;
+static CommandInfo identityCI;
+
 static bool onRequestSpoofUnsupportedRequest(int request, void *data, size_t datalen, RIL_Token t);
 static void onRequestDeviceIdentity(int request, RIL_Token t);
 
@@ -219,7 +230,51 @@ static void onRequestCdmaGetSubscriptionSource(int request, void *data, size_t d
 	rilEnv->OnRequestComplete(t, RIL_E_SUCCESS, &cdmaSubscriptionSource, sizeof(cdmaSubscriptionSource));
 }
 
+static void sendIdentityRequest(int request) {
+	RequestInfo *pRI = (RequestInfo *)identityToken;
+
+	/* Only the request number and the response function exist in libril's CommandInfo */
+	memcpy(&identityCI, identityOrigCI, sizeof(int) + sizeof(void *));
+	identityCI.requestNumber = request;
+	pRI->pCI = &identityCI;
+	RLOGI("%s: >>> REQUEST\t\t\t: %s for RIL_REQUEST_DEVICE_IDENTITY\n", __FUNCTION__, requestToString(request));
+	origRilFunctions->onRequest(request, NULL, 0, identityToken);
+}
+
+static void sendIdentityImeiSv(void *param) {
+	sendIdentityRequest(RIL_REQUEST_GET_IMEISV);
+}
+
+static void onRequestDeviceIdentity(int request, RIL_Token t);
+
+/* Called with the GET_IMEI or GET_IMEISV result of a lent-out DEVICE_IDENTITY token */
+static void onIdentityRequestComplete(int request, RIL_Errno e) {
+	RequestInfo *pRI = (RequestInfo *)identityToken;
+
+	if (request == RIL_REQUEST_GET_IMEI && e == RIL_E_SUCCESS && !gotIMEISV) {
+		/* Not from the completion callback: the RIL may hold its locks there */
+		rilEnv->RequestTimedCallback(sendIdentityImeiSv, NULL, NULL);
+		return;
+	}
+
+	pRI->pCI = identityOrigCI;
+	identityToken = NULL;
+	identityOrigCI = NULL;
+	onRequestDeviceIdentity(RIL_REQUEST_DEVICE_IDENTITY, (RIL_Token)pRI);
+}
+
 static void onRequestDeviceIdentity(int request, RIL_Token t) {
+	RequestInfo *pRI = (RequestInfo *)t;
+
+	/* Ask the RIL now instead of waiting for an unsupported request to borrow */
+	if (!(gotIMEI && gotIMEISV) && identityToken == NULL && !inIMEIRequest && !inIMEISVRequest
+			&& pRI != NULL && pRI->pCI != NULL) {
+		identityToken = t;
+		identityOrigCI = pRI->pCI;
+		sendIdentityRequest(gotIMEI ? RIL_REQUEST_GET_IMEISV : RIL_REQUEST_GET_IMEI);
+		return;
+	}
+
 	RIL_Errno e = (gotIMEI && gotIMEISV) ? RIL_E_SUCCESS : RIL_E_GENERIC_FAILURE;
 
 	char empty[1] = "";
@@ -255,7 +310,7 @@ static bool onRequestEnterSimPin(int request, void *data, size_t datalen, RIL_To
 static bool onRequestSpoofUnsupportedRequest(int request, void *data, size_t datalen, RIL_Token t) {
 	bool handled = false;
 	RequestInfo *pRI = (RequestInfo *)t;
-	if (pRI != NULL && pRI->pCI != NULL) {
+	if (pRI != NULL && pRI->pCI != NULL && identityToken == NULL) {
 		if (!gotIMEI && !inIMEIRequest) {
 			// Use this unsupported request to extract IMEI
 			inIMEIRequest = true;
@@ -584,20 +639,41 @@ static void onRequestCompleteDataRegistrationState(RIL_Token t, RIL_Errno e, voi
 	rilEnv->OnRequestComplete(t, e, response, responselen);
 }
 
+/* Copies a string response of the RIL into buf, always 0-terminated */
+static bool copyIdentity(char *buf, size_t size, RIL_Errno e, void *response, size_t responselen) {
+	if (e != RIL_E_SUCCESS || response == NULL || responselen == 0)
+		return false;
+	if (responselen >= size)
+		responselen = size - 1;
+	memcpy(buf, response, responselen);
+	buf[responselen] = '\0';
+	return true;
+}
+
 static void onRequestCompleteGetImei(RIL_Token t, RIL_Errno e, void *response, size_t responselen) {
-	memcpy(&imei, response, responselen);
+	if (copyIdentity(imei, sizeof(imei), e, response, responselen))
+		gotIMEI = true;
+	if (t == identityToken) {
+		RLOGI("%s:\t\t\t<<< REQUEST-COMPLETE: GET_IMEI for RIL_REQUEST_DEVICE_IDENTITY: Got IMEI:%s error:%d\n", __FUNCTION__, imei, e);
+		onIdentityRequestComplete(RIL_REQUEST_GET_IMEI, e);
+		return;
+	}
 	RLOGI("%s:\t\t\t<<< REQUEST-COMPLETE: %s (RIL_REQUEST_DEVICE_IDENTITY [3/6]): Got IMEI:%s error:%d\n", __FUNCTION__, requestToString(requestForIMEI), imei, e);
 	onRequestUnsupportedRequest(requestForIMEI, t);
 	inIMEIRequest = false;
-	gotIMEI = true;
 }
 
 static void onRequestCompleteGetImeiSv(RIL_Token t, RIL_Errno e, void *response, size_t responselen) {
-	memcpy(&imeisv, response, responselen);
+	if (copyIdentity(imeisv, sizeof(imeisv), e, response, responselen))
+		gotIMEISV = true;
+	if (t == identityToken) {
+		RLOGI("%s:\t\t<<< REQUEST-COMPLETE: GET_IMEISV for RIL_REQUEST_DEVICE_IDENTITY: Got IMEISV:%s error:%d\n", __FUNCTION__, imeisv, e);
+		onIdentityRequestComplete(RIL_REQUEST_GET_IMEISV, e);
+		return;
+	}
 	RLOGI("%s:\t\t<<< REQUEST-COMPLETE: %s (RIL_REQUEST_DEVICE_IDENTITY [6/6]): Got IMEISV:%s error:%d\n", __FUNCTION__, requestToString(requestForIMEISV), imeisv, e);
 	onRequestUnsupportedRequest(requestForIMEISV, t);
 	inIMEISVRequest = false;
-	gotIMEISV = true;
 }
 
 static void fixupDataCallList(void *response, size_t responselen) {
