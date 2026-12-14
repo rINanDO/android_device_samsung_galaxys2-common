@@ -43,6 +43,11 @@
          For example, a device with Home, Back and Menu keys would set this
          config to 7. -->
     <integer name="config_deviceHardwareWakeKeys">65</integer>
+
+    <!-- Button backlight: the touch key LEDs run on LDO18, which the
+         touchkey driver sets between 2.5 and 3.3 V for 2-255, so the
+         brightness is variable -->
+    <integer name="config_deviceSupportsButtonBrightnessControl">2</integer>
     
     <!-- BurnIn protection. This should be enabled on devices that have OLED displays -->
     <bool name="config_enableBurnInProtection">true</bool>    
