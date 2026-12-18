@@ -323,6 +323,12 @@ PRODUCT_PROPERTY_OVERRIDES += \
 PRODUCT_SYSTEM_PROPERTIES += \
     debug.hwui.app_memory_policy=extremelowram
 
+# After a restart, the apps that start themselves keep the phone busy for
+# minutes. Cover the screen with a progress screen until they are done
+# (frameworks_base patch). Calls and a button get past it.
+PRODUCT_SYSTEM_PROPERTIES += \
+    persist.sys.boot_startup_screen=true
+
 # Reduces GC frequency of foreground apps by 50%
 PRODUCT_PROPERTY_OVERRIDES += \
     dalvik.vm.foreground-heap-growth-multiplier=2.0
