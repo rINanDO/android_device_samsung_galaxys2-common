@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Whether glanceable hub is enabled by default. It takes slightly diagonal swipes up on
+         the lock screen, so unlocking often needs a second swipe. -->
+    <bool name="config_glanceableHubEnabledByDefault">false</bool>
+</resources>

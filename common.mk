@@ -368,6 +368,7 @@ PRODUCT_PACKAGES += \
     hostapd \
     libwpa_client \
     macloader \
+    LockScreenOverlayGalaxyS2 \
     WifiOverlayGalaxyS2 \
     wpa_supplicant \
     wpa_supplicant.conf
