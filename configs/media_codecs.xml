@@ -104,6 +104,17 @@ Only the three quirks included above are recognized at this point:
             <Limit name="blocks-per-second" range="1-491520" />
             <Limit name="bitrate" range="1-40000000" />
         </MediaCodec>
+        <!-- The MFC can't decode VP9, so apps that prefer VP9 (Facebook
+             Reels) decode it in software. At 720p two such decoders hold
+             about 180 MB that can't be swapped, and the phone thrashes. The
+             screen is 480x800, so offer VP9 up to 854x480 only. -->
+        <MediaCodec name="c2.android.vp9.decoder" update="true">
+            <Variant name="slow-cpu">
+                <Limit name="size" min="2x2" max="864x864" />
+                <Limit name="block-count" range="1-1620" />
+                <Limit name="blocks-per-second" range="1-48600" />
+            </Variant>
+        </MediaCodec>
     </Decoders>
     <Encoders>
         <MediaCodec name="OMX.SEC.MPEG4.Encoder" type="video/mp4v-es" />
