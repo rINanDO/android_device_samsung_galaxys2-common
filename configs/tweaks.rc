@@ -45,4 +45,6 @@ on property:sys.boot_completed=1
 
     # zRAM
     write /proc/sys/vm/clean_min_kbytes 102400
-    write /proc/sys/vm/swappiness 100
+    # Prefer swapping to zram over re-reading app code from the eMMC
+    # (the kernel allows up to 200; at 200 zram fills up)
+    write /proc/sys/vm/swappiness 150
