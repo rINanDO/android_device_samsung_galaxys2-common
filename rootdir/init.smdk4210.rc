@@ -19,6 +19,23 @@ on fs
     write /sys/block/zram0/max_comp_streams 2
     swapon_all /fstab.smdk4210
 
+# A TWRP restore can leave the top-level folders of /data without a label.
+# The contents keep theirs, but zygote then can't open /data/dalvik-cache
+# and the phone hangs in the boot animation. init.rc's own relabel of /data
+# only runs when the policy changes, so relabel these few entries on every
+# boot, before anything uses /data. Not recursive: app data has per-app
+# labels that restorecon must not touch. Entries that don't exist are skipped.
+    restorecon /data/adbroot /data/anr /data/apex /data/app /data/backup
+    restorecon /data/cache /data/dalvik-cache /data/data /data/fonts /data/gsi
+    restorecon /data/incremental /data/local /data/media
+    restorecon /data/mediadrm /data/misc /data/misc_ce /data/misc_de /data/nfc
+    restorecon /data/property /data/property/persistent_properties
+    restorecon /data/preloads /data/resource-cache /data/rollback
+    restorecon /data/rollback-observer /data/server_configurable_flags
+    restorecon /data/ssh /data/system /data/system_ce /data/system_de
+    restorecon /data/tombstones /data/user
+    restorecon /data/user_de /data/vendor /data/vendor_ce /data/vendor_de
+
     mkdir /efs/bluetooth
     mkdir /efs/wifi
     chown radio system /efs/bluetooth
