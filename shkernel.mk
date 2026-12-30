@@ -26,3 +26,20 @@ $(UNCOMPRESSED_RAMDISK): $(INSTALLED_RAMDISK_TARGET)
 
 $(KERNEL_OUT): $(UNCOMPRESSED_RAMDISK)
 	mkdir -p $(KERNEL_OUT)
+
+# The kernel console on ttySAC2 (the UART of the micro-USB port, read with a
+# JIG cable) is only for test builds, which are made with WITH_ADB_INSECURE.
+# Release builds leave it out of CONFIG_CMDLINE. The stamp holds the choice,
+# so the kernel config is made again when switching between both.
+ifeq ($(WITH_ADB_INSECURE),true)
+KERNEL_UART_CONSOLE := true
+else
+KERNEL_UART_CONSOLE := false
+KERNEL_DEFCONFIG_CMDLINE := $(shell sed -n 's/^CONFIG_CMDLINE="\(.*\)"$$/\1/p' $(BASE_KERNEL_DEFCONFIG_SRC))
+KERNEL_CONFIG_OVERRIDE := CONFIG_CMDLINE=\"$(filter-out console=ttySAC2%,$(KERNEL_DEFCONFIG_CMDLINE))\"
+endif
+KERNEL_UART_CONSOLE_STAMP := $(TARGET_OUT_INTERMEDIATES)/KERNEL_UART_CONSOLE
+$(shell mkdir -p $(dir $(KERNEL_UART_CONSOLE_STAMP)); \
+	echo $(KERNEL_UART_CONSOLE) | cmp -s - $(KERNEL_UART_CONSOLE_STAMP) || \
+	echo $(KERNEL_UART_CONSOLE) > $(KERNEL_UART_CONSOLE_STAMP))
+$(KERNEL_CONFIG): $(KERNEL_UART_CONSOLE_STAMP)
