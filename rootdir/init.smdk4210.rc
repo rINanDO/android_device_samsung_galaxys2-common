@@ -5,6 +5,12 @@ on init
     mkdir /mnt/.lfs 0755 root root
     setprop ro.kernel.ebpf.supported false
 
+# cgroup v1 freezer: system_server creates a /dev/freezer/pid_<N> group per
+# frozen app and moves it back to the root afterwards. The mount hides the
+# ownership libprocessgroup gave the mount point, so set it again here.
+    chown system system /dev/freezer
+    chown system system /dev/freezer/tasks
+
 # Permissions for PowerHAL
     chown system system /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
 
